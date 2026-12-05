@@ -39,7 +39,9 @@ final class AppStoreRequirementsTests: XCTestCase {
 
     func testIdentifierAndVersionAreTheFinalOnes() {
         XCTAssertEqual(Bundle.main.bundleIdentifier, "com.tidewrightstudios.sellpilot")
-        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, "1.0")
+        // Updates raise the version (1.0, 1.0.1, 1.1…), so check its shape rather than one value.
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        XCTAssertNotNil(version.range(of: #"^1\.\d+(\.\d+)?$"#, options: .regularExpression), "a 1.x version, got \(version)")
     }
 
     func testTheAppDeclaresEveryUsageDescriptionItNeeds() {
