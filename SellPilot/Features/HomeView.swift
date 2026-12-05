@@ -7,6 +7,10 @@ struct HomeView: View {
     @State private var inventoryFilter = InventoryFilter.active
     @State private var selectedItem: SellItem?
     @State private var showSettings = false
+    @State private var showScout = false
+    /// A draft made by Scout's "Sell this", opened once the Scout sheet has closed.
+    @State private var scoutDraft: SellItem?
+    @State private var scoutHistory = ScoutHistory()
     @Environment(\.dynamicTypeSize) private var textSize
     var body: some View {
         TabView(selection: $tab) {
@@ -15,6 +19,9 @@ struct HomeView: View {
                     header
                     VStack(alignment: .leading, spacing: 10) { Text("Less effort.\nMore sold.").font(.system(.largeTitle, design: .rounded).weight(.bold)).minimumScaleFactor(0.7); Text("Give your unused things a fresh start.").foregroundStyle(PilotTheme.muted) }
                     PrimaryButton(title: "Sell Something", icon: "camera.fill") { let item = SellItem(); if store.save(item) { selectedItem = item } }.accessibilityIdentifier("sellSomething")
+                    Button { showScout = true } label: {
+                        HStack { Label("What's it worth?", systemImage: "barcode.viewfinder").font(.headline); Spacer(); Text("Scout").font(.caption.bold()).foregroundStyle(PilotTheme.muted) }.frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                    }.buttonStyle(.bordered).accessibilityHint("Scan an item in a store to see what it sells for").accessibilityIdentifier("openScout")
                     HStack { Image(systemName: "sparkles"); Text("Photograph. Confirm. Price. Publish.") }.font(.subheadline).foregroundStyle(PilotTheme.muted)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: textSize.isAccessibilitySize ? 1 : 2), spacing: 12) {
                         metric("Active listings", "\(store.items.filter { $0.status == .active }.count)", "tag", opens: .active)
@@ -34,6 +41,9 @@ struct HomeView: View {
             }.tabItem { Label("Home", systemImage: "house.fill") }.tag(Tab.home)
             NavigationStack { InventoryView(store: store, filter: $inventoryFilter, onSelect: { selectedItem = $0 }) }.tabItem { Label("My Stuff", systemImage: "square.grid.2x2.fill") }.tag(Tab.stuff)
         }.sheet(isPresented: $showSettings) { SettingsView(store: store) }
+            .sheet(isPresented: $showScout, onDismiss: { if let draft = scoutDraft { scoutDraft = nil; selectedItem = draft } }) {
+                ScoutView(session: ScoutSession(services: AppServices.make(), history: scoutHistory)) { item in if store.save(item) { scoutDraft = item } }
+            }
             .sheet(item: $selectedItem) { item in WorkflowView(workflow: SellingWorkflow(item: item, store: store, services: AppServices.make())) }
             .alert("Storage issue", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) { Button("OK") { store.error = nil } } message: { Text(store.error ?? "") }
     }

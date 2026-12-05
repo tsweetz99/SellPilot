@@ -153,11 +153,11 @@ struct EbayBrowseMarketResearchService: MarketResearchService {
 
     func research(item: SellItem) async throws -> [MarketComparable] {
         let queries = Self.queries(for: item)
-        guard !queries.isEmpty || item.isbn != nil else { throw ServiceError.invalid("Add a product name to look up comparable listings.") }
+        guard !queries.isEmpty || item.isbn != nil || item.gtin != nil else { throw ServiceError.invalid("Add a product name to look up comparable listings.") }
         var best: [MarketComparable] = []
-        // A book's ISBN finds exactly that edition, which beats matching titles. Fall back to titles if too few turn up.
-        if let isbn = item.isbn.flatMap(ISBN.normalize) {
-            let exact = ((try? await search(query: "", gtin: isbn, condition: item.condition)) ?? []).map { var comparable = $0; comparable.verifiedMatch = true; return comparable }
+        // A book's ISBN or a product barcode finds exactly that product, which beats matching titles. Fall back to titles if too few turn up.
+        if let code = item.isbn.flatMap(ISBN.normalize) ?? item.gtin.flatMap(GTIN.normalize) {
+            let exact = ((try? await search(query: "", gtin: code, condition: item.condition)) ?? []).map { var comparable = $0; comparable.verifiedMatch = true; return comparable }
             if exact.count >= configuration.minimumListings { return exact }
             best = exact
         }

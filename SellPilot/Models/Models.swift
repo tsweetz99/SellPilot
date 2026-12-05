@@ -103,6 +103,8 @@ struct SellItem: Codable, Equatable, Identifiable {
     var photos: [SellItemPhoto] = []; var identification: ProductIdentification?; var comparables: [MarketComparable] = []; var pricing: PricingRecommendation?; var recommendations: [MarketplaceRecommendation] = []; var listings: [ListingDraft] = []
     /// Set for books, from a barcode photo or typed in. Always a valid ISBN-13.
     var isbn: String? = nil; var bookDetails: BookDetails? = nil
+    /// A product barcode (UPC or EAN) from a Scout scan, used to find listings of exactly this product.
+    var gtin: String? = nil
     var workflowStep = 0
     /// nil on items saved with the original 8-step flow; see `migratedStep`.
     var flowVersion: Int? = SellItem.currentFlowVersion
