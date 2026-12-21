@@ -113,4 +113,57 @@ enum BarcodeReader {
             return nil
         }.value
     }
+
+    /// The first product barcode (EAN-13, UPC-A, EAN-8 or UPC-E) in a photo, as a valid GTIN, or nil. Books come back as their ISBN-13.
+    static func productCode(in imageData: Data) async -> String? {
+        await Task.detached(priority: .userInitiated) {
+            for revision in [nil, VNDetectBarcodesRequestRevision2] as [Int?] {
+                let request = VNDetectBarcodesRequest()
+                request.symbologies = [.ean13, .ean8, .upce]
+                if let revision { request.revision = revision }
+                #if targetEnvironment(simulator)
+                request.usesCPUOnly = true
+                #endif
+                guard (try? VNImageRequestHandler(data: imageData).perform([request])) != nil else { continue }
+                for observation in request.results ?? [] {
+                    guard let payload = observation.payloadStringValue else { continue }
+                    let code = observation.symbology == .upce ? GTIN.expandUPCE(payload) : GTIN.normalize(payload)
+                    if let code { return code }
+                }
+            }
+            return nil
+        }.value
+    }
+}
+
+/// Product barcode numbers (GTIN-8, UPC-A/GTIN-12, EAN-13, GTIN-14), checked by their check digit.
+enum GTIN {
+    /// The digits if they form a valid GTIN, else nil.
+    static func normalize(_ raw: String) -> String? {
+        let digits = raw.filter(\.isNumber)
+        guard digits.count == raw.filter({ !$0.isWhitespace && $0 != "-" }).count, [8, 12, 13, 14].contains(digits.count) else { return nil }
+        let values = digits.compactMap { Int(String($0)) }
+        return checkDigit(Array(values.dropLast())) == values.last ? digits : nil
+    }
+
+    /// GS1 check digit: from the right, weights 3, 1, 3, 1…
+    static func checkDigit(_ body: [Int]) -> Int {
+        let sum = body.reversed().enumerated().reduce(0) { $0 + $1.element * ($1.offset % 2 == 0 ? 3 : 1) }
+        return (10 - sum % 10) % 10
+    }
+
+    /// A UPC-E code (8 digits: number system, 6 digits, check digit) written out as the UPC-A it stands for, or nil.
+    static func expandUPCE(_ raw: String) -> String? {
+        let d = Array(raw.filter(\.isNumber))
+        guard d.count == 8, d[0] == "0" || d[0] == "1" else { return nil }
+        let s = String(d[0]), m = d[1...6].map(String.init), check = String(d[7])
+        let body: String
+        switch m[5] {
+        case "0", "1", "2": body = s + m[0] + m[1] + m[5] + "0000" + m[2] + m[3] + m[4]
+        case "3": body = s + m[0] + m[1] + m[2] + "00000" + m[3] + m[4]
+        case "4": body = s + m[0] + m[1] + m[2] + m[3] + "00000" + m[4]
+        default: body = s + m[0] + m[1] + m[2] + m[3] + m[4] + "0000" + m[5]
+        }
+        return normalize(body + check)
+    }
 }

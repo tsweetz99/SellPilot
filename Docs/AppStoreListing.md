@@ -1,8 +1,9 @@
-# App Store listing: SellPilot 1.0
+# App Store listing: SellPilot 1.1
 
 Copy for App Store Connect. Each field shows its limit; `python3 scripts/check_app_store_listing.py` checks them.
 It describes the app as it is today: the studio-hosted AI service is live, publishing to eBay is built in and off by default,
-the bundle identifier is `com.tidewrightstudios.sellpilot`, and the released version is 1.0.1 (build 5, which added App Attest); the next update, 1.0.2 (build 6), changes only the listing's subtitle and keywords. Re-read it against the app
+the bundle identifier is `com.tidewrightstudios.sellpilot`, the released version is 1.0.2 (build 6), and the next update, 1.1, adds Scout
+("What's it worth?"): a barcode check in a store with an estimated profit. Re-read it against the app
 before pasting if anything changes.
 
 ## Fields
@@ -26,6 +27,9 @@ What's it worth? Snap a photo to see what similar items are asking, get a title 
 ```text
 Selling what you no longer need shouldn't take an hour of typing, searching and guessing. SellPilot turns a few photos into a priced, ready-to-post listing.
 
+SCOUT BEFORE YOU BUY
+Photograph a barcode in the store to see what similar items are listed for on eBay. Enter the price on the tag for an estimated profit after eBay's fee, and a simple Worth it, Maybe or Skip. Barcode scans are free and unlimited.
+
 PHOTOGRAPH IT
 Take photos with the camera or pick them from your library. SellPilot reads labels and model numbers to suggest a title, brand, model and condition. You always review and correct the details before anything is used.
 
@@ -39,7 +43,7 @@ PUBLISH OR EXPORT
 Publish straight to your eBay seller account after a final review that shows the price, condition, category and your shipping, payment and return policies. Or copy and export the listing for any other marketplace. You can end an eBay listing from the app.
 
 FREE TO TRY
-Your first 5 photo analyses are free. After that, choose SellPilot Plus (60 analyses a month) or buy a pack of 25. Entering details yourself, price research and exporting listings are always free.
+Your first 5 photo analyses are free. After that, choose SellPilot Plus (60 analyses a month) or buy a pack of 25. Entering details yourself, price research, barcode scans and exporting listings are always free.
 
 YOURS TO KEEP
 Your items and photos are stored on your phone. There are no accounts, no ads and no tracking. Back up everything to Files or iCloud Drive and restore it any time.
@@ -69,7 +73,7 @@ can be edited at any time without review (set to the text above on 2026-12-04).
 
 ### What's New (limit 4000)
 ```text
-Small updates to the app's details and housekeeping.
+New: Scout. Standing in a thrift store wondering if it's worth buying? Photograph the barcode to see what similar items are listed for on eBay, enter the store's price, and get an estimated profit after fees. Barcode scans are free and unlimited. No barcode? SellPilot can identify the item from a photo, which uses one analysis.
 ```
 
 ### Copyright
@@ -147,6 +151,8 @@ No account or sign-in is needed to review the app. From Home, tap "Sell Somethin
 
 Photo analysis includes 5 free analyses, then SellPilot Plus or a pack. To test a purchase, use a Sandbox Apple ID: open Settings (from Home), tap "See plans" and buy any plan. Purchases are verified by SellPilot's service. Restore purchases is on the same screen. Nothing in the app requires a purchase to review it: "I'll enter the details myself" works at any point.
 
+New in 1.1: from Home, open "What's it worth?" and photograph a retail barcode. No account or purchase is needed for barcode scans. Items without a barcode can be identified from a photo, which uses one of the 5 free analyses.
+
 Publishing to eBay is optional and off by default. It needs a real eBay seller account, so reviewers do not need it. To see the screens without publishing, stop at "Ready".
 
 Camera and microphone access are requested only when the user adds a photo with the camera or starts dictating a note. Speech recognition is used for optional dictation.
@@ -165,6 +171,7 @@ built-in "DEMO PHOTO" placeholder. Suggested set, in order:
 4. Ready: "A listing, ready to post" (generated listing)
 5. Books: "Books by barcode" (ISBN lookup filled in)
 6. Backup/Settings: "Yours to keep" (backup and privacy)
+7. Scout (1.1): "Worth it, or skip it?" (barcode result with a store price entered). Shown second in App Store Connect.
 
 ### Capturing them
 
@@ -179,7 +186,7 @@ TEST_RUNNER_SELLPILOT_DEMO_PHOTOS=$PWD/Screenshots/demo TEST_RUNNER_SELLPILOT_SC
   -only-testing:SellPilotUITests/ScreenshotUITests
 ```
 
-The files are `01-photograph` to `06-settings` (the set above) plus `00-home`. Prices, comparables and the book lookup in them are sample data.
+The files are `01-photograph` to `06-settings` (the set above) plus `00-home`; `testCaptureScoutScreenshot` adds `07-scout`. Prices, comparables and the book lookup in them are sample data.
 
 ## Status before submitting
 
@@ -187,7 +194,7 @@ The files are `01-photograph` to `06-settings` (the set above) plus `00-home`. P
 - iPhone only for 1.0 (no iPad screenshots needed; iPad would need layout testing first).
 - The App Store Connect record exists (SellPilot: Photo to Listing, bundle `com.tidewrightstudios.sellpilot`).
 - Hosted AI service live, with spending limits and an off switch; consent prompt and Settings switch in the app.
-- Real bundle identifier (`com.tidewrightstudios.sellpilot`), version 1.0 (build 4); 1.0.1 (build 5) added App Attest; 1.0.2 (build 6) updates the subtitle and keywords.
+- Real bundle identifier (`com.tidewrightstudios.sellpilot`), version 1.0 (build 4); 1.0.1 (build 5) added App Attest; 1.0.2 (build 6) updates the subtitle and keywords; 1.1 (build 7) adds Scout.
 - App icon, privacy manifest, export-compliance setting (HTTPS only), usage descriptions.
 - eBay setup built in; publishing off by default; developer fields only in debug builds.
 - Backup and restore; accessibility audits (default size, largest size, dark mode).

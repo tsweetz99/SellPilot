@@ -1,10 +1,19 @@
 import SwiftUI
 import UIKit
-extension Double { var money: String { formatted(.currency(code: "USD").precision(.fractionLength(0...2))) } }
+extension Double {
+    /// Dollars, with cents only when there are some: "$61", "$37.30".
+    var money: String {
+        let cents = (self * 100).rounded()
+        return (cents / 100).formatted(.currency(code: "USD").precision(.fractionLength(cents.truncatingRemainder(dividingBy: 100) == 0 ? 0 : 2)))
+    }
+}
 enum PilotTheme {
     static let ink = Color(red: 0.10, green: 0.17, blue: 0.20)
     /// Brand green. Slightly deeper in light mode so green text on tinted backgrounds clears 4.5:1, and a light mint in dark mode.
     static let accent = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.36, green: 0.80, blue: 0.67, alpha: 1) : UIColor(red: 0.03, green: 0.36, blue: 0.29, alpha: 1) })
+    /// Text colours for a doubtful or a bad answer, dark enough to read on a light card (the system orange is not).
+    static let caution = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 1.0, green: 0.70, blue: 0.30, alpha: 1) : UIColor(red: 0.60, green: 0.33, blue: 0.00, alpha: 1) })
+    static let negative = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 1.0, green: 0.55, blue: 0.50, alpha: 1) : UIColor(red: 0.72, green: 0.11, blue: 0.11, alpha: 1) })
     /// Text and icons on top of a solid accent fill.
     static let onAccent = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.03, green: 0.14, blue: 0.11, alpha: 1) : .white })
     static let background = Color(uiColor: .systemGroupedBackground)

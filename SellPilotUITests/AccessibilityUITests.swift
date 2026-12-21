@@ -11,6 +11,52 @@ final class AccessibilityUITests: XCTestCase {
     func testPublicSettingsAtDefaultSize() throws { try publicSettings(textSize: nil) }
     func testPublicSettingsAtLargestSize() throws { try publicSettings(textSize: "UICTContentSizeCategoryAccessibilityXXXL") }
 
+    func testScoutAtDefaultSize() throws { try scout(textSize: nil) }
+    func testScoutAtLargestSize() throws { try scout(textSize: "UICTContentSizeCategoryAccessibilityXXXL") }
+    func testScoutInDarkMode() throws { try scout(textSize: nil, dark: true) }
+
+    /// Every Scout screen: the start, the photo-identification offer, the result (top and bottom, with a verdict) and the history.
+    private func scout(textSize: String?, dark: Bool = false) throws {
+        continueAfterFailure = true
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]
+        if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
+        // The whole simulator is switched: iOS ignores an "-AppleInterfaceStyle" launch argument.
+        XCUIDevice.shared.appearance = dark ? .dark : .light
+        addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
+        app.launchEnvironment["SELLPILOT_TEST_STORE"] = UUID().uuidString
+        app.launch()
+        // At the largest size the button starts behind the tab bar, where a tap would land on a tab.
+        let open = app.buttons["openScout"]
+        XCTAssertTrue(open.waitForExistence(timeout: 5))
+        for _ in 0..<6 where open.frame.maxY > app.frame.height - 110 { app.swipeUp(velocity: .slow) }
+        open.tap()
+        XCTAssertTrue(app.buttons["scoutCamera"].waitForExistence(timeout: 5))
+        audit(app, "Scout (start)")
+        tap("scoutDemo", in: app)
+        XCTAssertTrue(app.staticTexts["No barcode found in this photo."].waitForExistence(timeout: 10))
+        audit(app, "Scout (no barcode)")
+        tap("scoutIdentify", in: app)
+        XCTAssertTrue(app.staticTexts["scoutTitle"].waitForExistence(timeout: 10))
+        audit(app, "Scout (result)")
+        let cost = app.textFields["scoutCost"]
+        for _ in 0..<12 where !(cost.exists && cost.isHittable) { app.swipeUp() }
+        cost.tap(); cost.typeText("5")
+        if app.toolbars.buttons["Done"].exists { app.toolbars.buttons["Done"].firstMatch.tap() }
+        XCTAssertTrue(app.staticTexts["scoutVerdict"].waitForExistence(timeout: 5))
+        audit(app, "Scout (verdict)")
+        // The demo item likely sells for $96, so these prices give the other two answers.
+        // Only their colour is new, so once per appearance is enough (and at the largest size, swiping back up can close the sheet).
+        for (price, verdict) in [("76", "Maybe"), ("90", "Skip")] where textSize == nil {
+            cost.tap(); cost.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + price)
+            if app.toolbars.buttons["Done"].exists { app.toolbars.buttons["Done"].firstMatch.tap() }
+            XCTAssertEqual(app.staticTexts["scoutVerdict"].label, verdict)
+            audit(app, "Scout (\(verdict))")
+        }
+        for _ in 0..<8 { app.swipeUp() }
+        audit(app, "Scout (result, bottom)")
+        XCTAssertTrue(found.isEmpty, "Accessibility issues on Scout:\n" + found.joined(separator: "\n"))
+    }
+
     /// The public app's Settings screen (no developer fields), which the main walk does not show.
     private func publicSettings(textSize: String?) throws {
         continueAfterFailure = true
@@ -30,7 +76,9 @@ final class AccessibilityUITests: XCTestCase {
         continueAfterFailure = true
         let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]
         if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
-        if dark { app.launchArguments += ["-AppleInterfaceStyle", "Dark"] }
+        // The whole simulator is switched: iOS ignores an "-AppleInterfaceStyle" launch argument.
+        XCUIDevice.shared.appearance = dark ? .dark : .light
+        addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
         app.launchEnvironment["SELLPILOT_TEST_STORE"] = UUID().uuidString
         app.launch()
 

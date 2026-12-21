@@ -33,6 +33,15 @@ import Foundation
         }
     }
 
+    /// The Scout result the screenshots use: the skates, matched by barcode, with no lookup.
+    static func scoutScan() -> ScoutScan? {
+        var item = skates()
+        item.pricing?.soldMedian = 60; item.pricing?.askingMedian = 71
+        item.pricing?.dataSourceSummary = "Based on 12 similar active eBay listings; median asking $71. Sale-price estimates assume sales close about 15% below asking; sold prices are not observed."
+        guard let photo = item.orderedPhotos.first.flatMap({ PhotoStorage.shared.read(id: $0.id, kind: .preview) }) else { return nil }
+        return ScoutScan(method: .barcode, title: item.title, brand: item.brand, category: item.category, condition: item.condition, comparables: item.comparables, pricing: item.pricing, photo: photo)
+    }
+
     private static func book() -> SellItem {
         var item = SellItem()
         item.createdAt = Date().addingTimeInterval(-3 * 86400)

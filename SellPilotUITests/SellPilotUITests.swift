@@ -74,6 +74,30 @@ final class SellPilotUITests: XCTestCase {
         XCTAssertFalse(app.switches["Publish to real eBay"].exists)
     }
 
+    /// Scout: a photo with no barcode, identified on request, priced, a verdict for a store price, then "Sell this" opens a draft.
+    func testScoutPricesAnItemAndTurnsItIntoADraft() {
+        let app = XCUIApplication(); app.launchArguments = ["--ui-testing"]; app.launchEnvironment["SELLPILOT_TEST_STORE"] = UUID().uuidString; app.launch()
+        XCTAssertTrue(app.buttons["openScout"].waitForExistence(timeout: 5)); app.buttons["openScout"].tap()
+        XCTAssertTrue(app.buttons["scoutDemo"].waitForExistence(timeout: 5)); app.buttons["scoutDemo"].tap()
+        XCTAssertTrue(app.buttons["scoutIdentify"].waitForExistence(timeout: 10), "no barcode, so photo identification is offered")
+        XCTAssertTrue(app.staticTexts["No barcode found in this photo."].exists)
+        app.buttons["scoutIdentify"].tap()
+        XCTAssertTrue(app.staticTexts["scoutTitle"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["scoutSale"].exists)
+        let cost = app.textFields["scoutCost"]
+        for _ in 0..<6 where !(cost.exists && cost.isHittable) { app.swipeUp() }
+        cost.tap(); cost.typeText("5")
+        XCTAssertTrue(app.staticTexts["scoutVerdict"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["scoutVerdict"].label, "Worth it")
+        let result = XCTAttachment(screenshot: app.screenshot()); result.name = "Scout result"; result.lifetime = .keepAlways; add(result)
+        if app.keyboards.count > 0 { app.toolbars.buttons["Done"].firstMatch.tap() }
+        tap("scoutSell", in: app)
+        XCTAssertTrue(app.navigationBars["Confirm"].waitForExistence(timeout: 10), "the draft opens at Confirm")
+        XCTAssertTrue(app.textFields["productTitle"].exists)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["openScout"].waitForExistence(timeout: 5)); app.buttons["openScout"].tap()
+        XCTAssertTrue(app.staticTexts["Recent scans"].waitForExistence(timeout: 5), "the scan is kept in the history")
+    }
     private func tap(_ name: String, in app: XCUIApplication) {
         let button = app.buttons[name]
         for _ in 0..<30 { if button.exists && button.isHittable { button.tap(); return }; app.swipeUp() }
