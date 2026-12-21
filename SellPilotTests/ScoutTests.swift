@@ -35,6 +35,10 @@ private final class FakeIdentification: ProductIdentificationService, @unchecked
 }
 
 final class ScoutTests: XCTestCase {
+    func testMoneyShowsBothCentsDigitsOrNone() {
+        XCTAssertEqual(61.0.money, "$61"); XCTAssertEqual(37.3.money, "$37.30"); XCTAssertEqual(8.704.money, "$8.70"); XCTAssertEqual(59.999.money, "$60"); XCTAssertEqual(1234.5.money, "$1,234.50")
+    }
+
     private var root: URL!
     override func setUp() {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("scout-\(UUID().uuidString)")

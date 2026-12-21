@@ -55,6 +55,30 @@ final class ScreenshotUITests: XCTestCase {
         settle(); shot(app, "06-settings")
     }
 
+    /// Scout with a store price entered, so the verdict shows.
+    func testCaptureScoutScreenshot() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let photos = environment["SELLPILOT_DEMO_PHOTOS"], !photos.isEmpty else { throw XCTSkip("Set SELLPILOT_DEMO_PHOTOS to capture App Store screenshots.") }
+        outputFolder = environment["SELLPILOT_SCREENSHOT_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+        if let outputFolder { try FileManager.default.createDirectory(at: outputFolder, withIntermediateDirectories: true) }
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--public-mode", "--screenshot-demo"]
+        app.launchEnvironment["SELLPILOT_TEST_STORE"] = UUID().uuidString
+        app.launchEnvironment["SELLPILOT_DEMO_PHOTOS"] = photos
+        app.launch()
+        XCTAssertTrue(app.buttons["openScout"].waitForExistence(timeout: 20)); app.buttons["openScout"].tap()
+        XCTAssertTrue(app.buttons["scoutDemo"].waitForExistence(timeout: 5)); app.buttons["scoutDemo"].tap()
+        XCTAssertTrue(app.staticTexts["scoutTitle"].waitForExistence(timeout: 10))
+        let cost = app.textFields["scoutCost"]
+        for _ in 0..<8 where !(cost.exists && cost.isHittable) { scrollDown(app) }
+        cost.tap(); cost.typeText("15")
+        app.toolbars.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["scoutVerdict"].waitForExistence(timeout: 5))
+        // Back to the top, so the photo, the price and the verdict all show.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)))
+        settle(); shot(app, "07-scout")
+    }
+
     private func goBack(_ app: XCUIApplication) {
         let back = app.navigationBars.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Back", "chevron.left")).firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 5), "No back arrow in the navigation bar")

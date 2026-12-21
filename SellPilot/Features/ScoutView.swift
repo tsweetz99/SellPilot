@@ -57,7 +57,7 @@ struct ScoutView: View {
                 Button { openCamera() } label: { Label("Camera", systemImage: "barcode.viewfinder").padding(14) }.accessibilityIdentifier("scoutCamera")
                 PhotosPicker(selection: $selection, matching: .images) { Label("Photo library", systemImage: "photo.on.rectangle").padding(14) }
             }.buttonStyle(.bordered).disabled(session.busy)
-            if showsDemo { Button("Try with a demo photo") { Task { await session.scan(PhotoImport.demoPhoto()) } }.accessibilityIdentifier("scoutDemo").disabled(session.busy) }
+            if showsDemo { Button("Try with a demo photo") { demo() }.accessibilityIdentifier("scoutDemo").disabled(session.busy) }
             Label("Barcode scans are free and unlimited.", systemImage: "checkmark.seal").font(.caption).foregroundStyle(PilotTheme.accent)
         }
     }
@@ -87,6 +87,13 @@ struct ScoutView: View {
                     .contextMenu { Button("Delete", role: .destructive) { session.history.remove(scan.id) } }
             }
         }
+    }
+
+    private func demo() {
+        #if DEBUG
+        if ScreenshotDemo.enabled, let scan = ScreenshotDemo.scoutScan() { session.show(scan); return }
+        #endif
+        Task { await session.scan(PhotoImport.demoPhoto()) }
     }
 
     private func openCamera() {
@@ -173,12 +180,12 @@ struct ScoutResultView: View {
             } else {
                 Text("Enter the price to see the estimated profit.").font(.subheadline).foregroundStyle(PilotTheme.muted)
             }
-            Text("Estimate: eBay's fee of about 13.6% + $0.40, shipping paid by the buyer. Worth it means at least $10 profit and at least what you pay.").font(.caption2).foregroundStyle(PilotTheme.muted)
+            Text("Estimate: eBay's fee of about 13.6% + $0.40, shipping paid by the buyer. Worth it means at least $10 profit and at least what you pay.").font(.caption).foregroundStyle(PilotTheme.muted)
         }
     }
 
     private func stat(_ title: String, _ value: String) -> some View { VStack(alignment: .leading, spacing: 4) { Text(title).font(.caption).foregroundStyle(PilotTheme.muted); Text(value).font(.title3.bold()) } }
-    private func color(_ verdict: ScoutMath.Verdict) -> Color { switch verdict { case .worthIt: PilotTheme.accent; case .maybe: .orange; case .skip: .red } }
+    private func color(_ verdict: ScoutMath.Verdict) -> Color { switch verdict { case .worthIt: PilotTheme.accent; case .maybe: PilotTheme.caution; case .skip: PilotTheme.negative } }
 }
 
 /// A recent scan in the history list.
