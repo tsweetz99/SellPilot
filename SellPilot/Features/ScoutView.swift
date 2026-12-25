@@ -30,6 +30,8 @@ struct ScoutView: View {
                 }
             }.padding(22) }
             .background(PilotTheme.background)
+            .toolbarBackground(PilotTheme.background, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .navigationTitle("Scout").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { if session.current != nil { Button { session.reset() } label: { Label("Scan another", systemImage: "chevron.left") }.disabled(session.busy) } }
@@ -136,20 +138,17 @@ struct ScoutResultView: View {
                 Link(destination: url) { Label("Check sold prices on eBay", systemImage: "safari").frame(maxWidth: .infinity).padding(12) }.buttonStyle(.bordered).accessibilityIdentifier("scoutSold")
             }
             PrimaryButton(title: "Sell this", icon: "tag.fill") { onSell(scan) }.accessibilityIdentifier("scoutSell")
-            Button { session.reset() } label: { Label("Scan another", systemImage: "barcode.viewfinder").frame(maxWidth: .infinity).padding(12) }.buttonStyle(.bordered)
+            if scan.estimatedSale != nil {
+                Button { costFocused = false; editingPlan = true } label: {
+                    Text("Costs and profit targets").frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("scoutEditPlan")
+            }
         }
         .onAppear { costText = scan.cost.map { String(format: "%.2f", $0) } ?? "" }
         .sheet(isPresented: $editingPlan) { ScoutPlanForm(scan: scan) { session.setPlan($0) } }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                if scan.estimatedSale != nil {
-                    Button { costFocused = false; editingPlan = true } label: {
-                        Image(systemName: "dollarsign.circle").imageScale(.large)
-                    }
-                    .accessibilityLabel("Costs and profit targets")
-                    .accessibilityIdentifier("scoutEditPlan")
-                }
-            }
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { costFocused = false } } }
     }
 
@@ -181,8 +180,8 @@ struct ScoutResultView: View {
         PilotCard {
             Text("What does it cost here?").font(.headline)
             HStack {
-                Text("$").foregroundStyle(PilotTheme.muted)
-                TextField("Store price", text: $costText).keyboardType(.decimalPad).focused($costFocused).accessibilityIdentifier("scoutCost")
+                Text("$").foregroundStyle(PilotTheme.muted).accessibilityHidden(true)
+                TextField("Store price", text: $costText).keyboardType(.decimalPad).focused($costFocused).accessibilityLabel("Store price in dollars").accessibilityIdentifier("scoutCost")
                     .onChange(of: costText) { _, text in session.setCost(Double(text.replacingOccurrences(of: ",", with: "."))) }
             }.font(.title3)
             if let sale = scan.estimatedSale, let cost = scan.cost, let verdict = scan.verdict {
@@ -197,8 +196,10 @@ struct ScoutResultView: View {
                 Text("Enter the price to see the estimated profit.").font(.subheadline).foregroundStyle(PilotTheme.muted)
             }
             if let sale = scan.estimatedSale {
-                Text(scan.plan.ceiling(sale).map { "Pay up to \($0.money) before tax." } ?? "Profit target out of reach.").font(.headline).accessibilityIdentifier("scoutLimit")
-                Text("Confidence: \(scan.evidence). Tap the dollar icon for costs and targets.").font(.caption).foregroundStyle(PilotTheme.muted)
+                let limit = scan.plan.ceiling(sale).map { "Pay up to \($0.money) before tax." } ?? "Profit target out of reach."
+                Text("\(limit) Confidence: \(scan.evidence).")
+                    .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("scoutLimit")
             }
         }
     }
