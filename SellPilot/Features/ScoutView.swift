@@ -16,6 +16,10 @@ struct ScoutView: View {
     var body: some View {
         NavigationStack {
             ScrollView { VStack(alignment: .leading, spacing: 20) {
+                if let warning = session.history.warning {
+                    Text(warning).font(.callout)
+                    Button("Retry saving history") { session.history.retry() }
+                }
                 if let scan = session.current {
                     ScoutResultView(scan: scan, session: session, onSell: sell)
                 } else {
@@ -114,6 +118,7 @@ struct ScoutResultView: View {
     var scan: ScoutScan
     var session: ScoutSession
     var onSell: (ScoutScan) -> Void
+    @State private var editingPlan = false
     @State private var costText = ""
     @FocusState private var costFocused: Bool
     @Environment(\.dynamicTypeSize) private var textSize
@@ -163,6 +168,19 @@ struct ScoutResultView: View {
 
     private var profit: some View {
         PilotCard {
+            if let sale = scan.estimatedSale {
+                Text("Pricing confidence: \(scan.evidence)").font(.subheadline.bold())
+                Text("Based on the number and spread of asking prices. Check condition and sold listings before buying.").font(.caption)
+                if let limit = scan.plan.ceiling(sale) {
+                    Text("Pay up to \(limit.money) before tax").font(.title3.bold()).accessibilityIdentifier("scoutLimit")
+                } else {
+                    Text("Even a free item falls short of your profit target.")
+                }
+                Button("Edit expenses and targets") { editingPlan = true }
+                    .sheet(isPresented: $editingPlan) {
+                        ScoutPlanForm(plan: scan.plan) { session.setPlan($0) }
+                    }
+            }
             Text("What does it cost here?").font(.headline)
             HStack {
                 Text("$").foregroundStyle(PilotTheme.muted)
@@ -170,17 +188,20 @@ struct ScoutResultView: View {
                     .onChange(of: costText) { _, text in session.setCost(Double(text.replacingOccurrences(of: ",", with: "."))) }
             }.font(.title3)
             if let sale = scan.estimatedSale, let cost = scan.cost, let verdict = scan.verdict {
-                let fees = ScoutMath.fees(onSale: sale), net = ScoutMath.profit(sale: sale, cost: cost)
+                let net = scan.plan.profit(sale, cost)
                 HStack(alignment: .firstTextBaseline) {
                     Text(verdict.rawValue).font(.title.bold()).foregroundStyle(color(verdict)).accessibilityIdentifier("scoutVerdict")
                     Spacer()
                     Text("\(net >= 0 ? "" : "−")\(abs(net).money) profit").font(.headline)
                 }
-                Text("\(sale.money) likely sale − \(fees.money) eBay fees − \(cost.money) cost").font(.caption).foregroundStyle(PilotTheme.muted)
+                Text("Estimated sale \(sale.money) · After fees and shipping costs \(scan.plan.proceeds(sale).money) · Purchase with tax \(scan.plan.invested(cost).money)").font(.caption)
+                if let p = scan.pricing {
+                    Text("Estimated profit range: \(scan.plan.profit(p.soldLow, cost).money) to \(scan.plan.profit(p.soldHigh, cost).money)").font(.subheadline)
+                }
             } else {
                 Text("Enter the price to see the estimated profit.").font(.subheadline).foregroundStyle(PilotTheme.muted)
             }
-            Text("Estimate: eBay's fee of about 13.6% + $0.40, shipping paid by the buyer. Worth it means at least $10 profit and at least what you pay.").font(.caption).foregroundStyle(PilotTheme.muted)
+            Text("Targets: \(scan.plan.minimum.money) profit and \(scan.plan.roi, specifier: "%.2f")% return. Fee estimate: \(scan.plan.fee, specifier: "%.2f")% + \(scan.plan.fixed.money). Shipping and packaging: \((scan.plan.shipping + scan.plan.supplies).money).").font(.caption).foregroundStyle(PilotTheme.muted)
         }
     }
 
@@ -203,5 +224,49 @@ struct ScoutRow: View {
             if let verdict = scan.verdict { Text(verdict.rawValue).font(.caption.bold()).padding(7).background(PilotTheme.accent.opacity(0.10), in: Capsule()) }
         }.padding(14).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
             .accessibilityElement(children: .combine)
+    }
+}
+
+private struct ScoutPlanForm: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var entries: [String]
+    let save: (ScoutPlan) -> Void
+    private let labels = ["Shipping you cover ($)", "Packaging ($)", "Purchase tax (%)", "Selling fee (%)", "Per-order fee ($)", "Minimum profit ($)", "Minimum return (%)"]
+
+    init(plan: ScoutPlan, save: @escaping (ScoutPlan) -> Void) {
+        self.save = save
+        _entries = State(initialValue: [plan.shipping, plan.supplies, plan.tax, plan.fee, plan.fixed, plan.minimum, plan.roi].map { String(format: "%.2f", $0) })
+    }
+
+    private var validated: ScoutPlan? {
+        let values = entries.compactMap { Double($0.replacingOccurrences(of: ",", with: ".")) }
+        guard values.count == labels.count, values.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 1_000_000 }),
+              values[2] <= 100, values[3] <= 100 else { return nil }
+        return ScoutPlan(shipping: values[0], supplies: values[1], tax: values[2], fee: values[3], fixed: values[4], minimum: values[5], roi: values[6])
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("For this scan") {
+                    ForEach(labels.indices, id: \.self) { i in
+                        VStack(alignment: .leading) {
+                            Text(labels[i]).font(.caption)
+                            TextField(labels[i], text: $entries[i]).keyboardType(.decimalPad).accessibilityLabel(Text(labels[i]))
+                        }
+                    }
+                }
+                Text("Return is profit divided by store price including purchase tax. Enter only shipping you pay out of pocket. Fees are estimated on the item price.")
+                if validated == nil { Text("Use nonnegative numbers. Purchase tax and selling fee cannot exceed 100%.").foregroundStyle(.red) }
+            }
+            .navigationTitle("Costs and targets")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { if let plan = validated { save(plan); dismiss() } }.disabled(validated == nil)
+                }
+            }
+        }
     }
 }
