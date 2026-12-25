@@ -56,6 +56,14 @@ struct ScoutScan: Codable, Equatable, Identifiable {
     var pricing: PricingRecommendation? = nil
     /// What the item costs in the store, if the seller entered it.
     var cost: Double? = nil
+    var savedPlan: ScoutPlan?
+    var plan: ScoutPlan { savedPlan ?? ScoutPlan() }
+    var evidence: String {
+        guard let p = pricing, p.source != nil else { return "Demo only" }
+        guard listingCount >= 3 else { return "Insufficient matches" }
+        guard p.soldMedian > 0, p.soldHigh - p.soldLow <= p.soldMedian * 0.6 else { return "Low · wide range" }
+        return listingCount < 6 ? "Low" : (listingCount < 16 ? "Moderate" : "Higher")
+    }
     var photo: Data
     /// Why there is no price, when there is none.
     var note: String? = nil
@@ -65,7 +73,7 @@ struct ScoutScan: Codable, Equatable, Identifiable {
     var estimatedSale: Double? { pricing?.soldMedian }
     var verdict: ScoutMath.Verdict? {
         guard let sale = estimatedSale, let cost, cost >= 0 else { return nil }
-        return ScoutMath.verdict(sale: sale, cost: cost)
+        return plan.verdict(sale, cost)
     }
 
     /// A draft for the selling flow, starting at Confirm with everything Scout found filled in.
@@ -89,10 +97,20 @@ struct ScoutScan: Codable, Equatable, Identifiable {
     static let limit = 20
     private(set) var scans: [ScoutScan] = []
     private let url: URL?
+    private(set) var warning: String?
+    private var blocked = false
 
     init(url: URL? = ScoutHistory.defaultURL) {
         self.url = url
-        if let url, let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode([ScoutScan].self, from: data) { scans = saved }
+        guard let url else { warning = "History is available only during this session."; return }
+        do {
+            scans = try JSONDecoder().decode([ScoutScan].self, from: Data(contentsOf: url))
+        } catch CocoaError.fileReadNoSuchFile {
+            // First launch.
+        } catch {
+            blocked = true
+            warning = "History could not be read. The original file is protected. New scans are temporary until recovery."
+        }
     }
 
     nonisolated static var defaultURL: URL? {
@@ -110,9 +128,27 @@ struct ScoutScan: Codable, Equatable, Identifiable {
     func remove(_ id: UUID) { scans.removeAll { $0.id == id }; write() }
     func clear() { scans = []; write() }
 
-    private func write() {
+    func retry() {
         guard let url else { return }
-        try? JSONEncoder().encode(scans).write(to: url, options: [.atomic, .completeFileProtection])
+        if blocked {
+            do {
+                let previous = try JSONDecoder().decode([ScoutScan].self, from: Data(contentsOf: url))
+                let ids = Set(scans.map(\.id))
+                scans = Array((scans + previous.filter { !ids.contains($0.id) }).prefix(Self.limit))
+                blocked = false
+            } catch { return }
+        }
+        write()
+    }
+
+    private func write() {
+        guard let url, !blocked else { return }
+        do {
+            try JSONEncoder().encode(scans).write(to: url, options: [.atomic, .completeFileProtection])
+            warning = nil
+        } catch {
+            warning = "History changes are in memory only. Check available storage and retry."
+        }
     }
 }
 
@@ -190,6 +226,13 @@ struct ScoutScan: Codable, Equatable, Identifiable {
         finish(scan)
     }
 
+    func setPlan(_ plan: ScoutPlan) {
+        guard var scan = current else { return }
+        scan.savedPlan = plan
+        current = scan
+        history.update(scan)
+    }
+
     func setCost(_ cost: Double?) {
         guard var scan = current else { return }
         scan.cost = cost.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
@@ -211,3 +254,31 @@ struct ScoutScan: Codable, Equatable, Identifiable {
         comparables.lazy.map { $0.title.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty } ?? "Scanned product"
     }
 }
+
+/// All amounts in USD. Shipping is the seller's unreimbursed expense.
+struct ScoutPlan: Codable, Equatable {
+    var shipping = 0.0
+    var supplies = 0.0
+    var tax = 0.0
+    var fee = 13.6
+    var fixed = 0.40
+    var minimum = 10.0
+    var roi = 100.0
+
+    func proceeds(_ sale: Double) -> Double {
+        sale * (1 - fee / 100) - fixed - shipping - supplies
+    }
+    func invested(_ price: Double) -> Double { price * (1 + tax / 100) }
+    func profit(_ sale: Double, _ price: Double) -> Double { proceeds(sale) - invested(price) }
+    func ceiling(_ sale: Double) -> Double? {
+        let available = proceeds(sale)
+        guard available >= minimum else { return nil }
+        let budget = min(available - minimum, available / (1 + roi / 100))
+        return floor(budget / (1 + tax / 100) * 100 + 1e-8) / 100
+    }
+    func verdict(_ sale: Double, _ price: Double) -> ScoutMath.Verdict {
+        if let limit = ceiling(sale), price <= limit { return .worthIt }
+        return profit(sale, price) >= ScoutMath.maybeProfit ? .maybe : .skip
+    }
+}
+
