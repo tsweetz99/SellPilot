@@ -18,7 +18,10 @@ final class SellPilotUITests: XCTestCase {
         let old = price.value as? String ?? ""
         price.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + "91")
         app.alerts.buttons["Save sale"].tap()
-        app.terminate(); app.launch(); XCTAssertTrue(app.staticTexts["Sold"].exists); XCTAssertFalse(app.staticTexts["Active"].exists)
+        // Saving is asynchronous. Wait for dismissal and the updated home card before killing the process.
+        XCTAssertTrue(app.buttons["sellSomething"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Sold"].waitForExistence(timeout: 10))
+        app.terminate(); app.launch(); XCTAssertTrue(app.staticTexts["Sold"].waitForExistence(timeout: 10)); XCTAssertFalse(app.staticTexts["Active"].exists)
         let home = XCTAttachment(screenshot: app.screenshot()); home.name = "Home after sale and relaunch"; home.lifetime = .keepAlways; add(home)
     }
     func testHomeTilesOpenTheMatchingList() {
