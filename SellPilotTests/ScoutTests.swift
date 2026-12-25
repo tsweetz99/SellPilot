@@ -220,3 +220,61 @@ final class ScoutTests: XCTestCase {
         }
     }
 }
+
+final class ScoutBuyingLimitTests: XCTestCase {
+    func testExpenseAdjustedLimitAndProfit() throws {
+        let plan = ScoutPlan(shipping: 8.50, supplies: 1.50, tax: 7)
+        XCTAssertEqual(plan.profit(50, 20), 11.40, accuracy: 0.001)
+        XCTAssertEqual(plan.verdict(50, 20), .maybe)
+        let limit = try XCTUnwrap(plan.ceiling(50))
+        XCTAssertEqual(limit, 15.32, accuracy: 0.001)
+        XCTAssertEqual(plan.verdict(50, limit), .worthIt)
+        XCTAssertNotEqual(plan.verdict(50, limit + 0.01), .worthIt)
+    }
+
+    func testMinimumProfitCanBindOrBeUnattainable() {
+        let plan = ScoutPlan(fee: 0, fixed: 0, minimum: 12, roi: 25)
+        XCTAssertNil(plan.ceiling(11))
+        XCTAssertEqual(plan.ceiling(12), 0)
+        XCTAssertEqual(plan.ceiling(20), 8)
+        XCTAssertEqual(plan.verdict(20, 8.01), .maybe)
+    }
+
+    func testLegacyScanDefaultsAndCustomPlanRoundTrip() throws {
+        var scan = ScoutScan(method: .barcode, title: "Book", photo: Data())
+        let old = try JSONEncoder().encode(scan)
+        XCTAssertEqual(try JSONDecoder().decode(ScoutScan.self, from: old).plan, ScoutPlan())
+        scan.savedPlan = ScoutPlan(shipping: 6, tax: 7, roi: 40)
+        let updated = try JSONEncoder().encode(scan)
+        XCTAssertEqual(try JSONDecoder().decode(ScoutScan.self, from: updated), scan)
+    }
+
+    @MainActor func testUnreadableHistorySurvivesAndRetryMerges() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let damaged = Data("broken".utf8)
+        try damaged.write(to: file)
+        let history = ScoutHistory(url: file)
+        history.add(ScoutScan(method: .barcode, title: "New", photo: Data()))
+        XCTAssertNotNil(history.warning)
+        XCTAssertEqual(try Data(contentsOf: file), damaged)
+        let old = ScoutScan(method: .barcode, title: "Old", photo: Data())
+        try JSONEncoder().encode([old]).write(to: file)
+        history.retry()
+        XCTAssertNil(history.warning)
+        XCTAssertEqual(ScoutHistory(url: file).scans.map(\.title), ["New", "Old"])
+    }
+
+    @MainActor func testFailedWriteCanBeRetried() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("history.json")
+        let history = ScoutHistory(url: file)
+        history.add(ScoutScan(method: .barcode, title: "Book", photo: Data()))
+        XCTAssertNotNil(history.warning)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        history.retry()
+        XCTAssertNil(history.warning)
+        XCTAssertEqual(ScoutHistory(url: file).scans.count, 1)
+    }
+}
