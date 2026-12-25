@@ -133,10 +133,9 @@ struct ScoutResultView: View {
             prices
             if scan.estimatedSale != nil { profit }
             if let url = ScoutMath.soldListingsURL(for: scan) {
-                Link(destination: url) { Label("Check sold prices on eBay", systemImage: "safari").frame(maxWidth: .infinity).padding(12) }.buttonStyle(.bordered).accessibilityIdentifier("scoutSold")
+                Link(destination: url) { Label("Check sold prices on eBay", systemImage: "safari").frame(maxWidth: .infinity).padding(12) }.buttonStyle(.bordered).accessibilityLabel("Check sold prices on eBay").accessibilityIdentifier("scoutSold")
             }
-            PrimaryButton(title: "Sell this", icon: "tag.fill") { onSell(scan) }.accessibilityIdentifier("scoutSell")
-            Button { session.reset() } label: { Label("Scan another", systemImage: "barcode.viewfinder").frame(maxWidth: .infinity).padding(12) }.buttonStyle(.bordered)
+            PrimaryButton(title: "Sell this", icon: "tag.fill") { onSell(scan) }.accessibilityLabel("Sell this").accessibilityIdentifier("scoutSell")
         }
         .onAppear { costText = scan.cost.map { String(format: "%.2f", $0) } ?? "" }
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { costFocused = false } } }
@@ -176,7 +175,11 @@ struct ScoutResultView: View {
                 } else {
                     Text("Even a free item falls short of your profit target.")
                 }
-                Button("Edit expenses and targets") { editingPlan = true }
+                Button { editingPlan = true } label: {
+                    Text("Edit expenses and targets").frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("scoutEditPlan")
                     .sheet(isPresented: $editingPlan) {
                         ScoutPlanForm(plan: scan.plan) { session.setPlan($0) }
                     }
@@ -184,7 +187,7 @@ struct ScoutResultView: View {
             Text("What does it cost here?").font(.headline)
             HStack {
                 Text("$").foregroundStyle(PilotTheme.muted)
-                TextField("Store price", text: $costText).keyboardType(.decimalPad).focused($costFocused).accessibilityIdentifier("scoutCost")
+                TextField("Store price", text: $costText).keyboardType(.decimalPad).focused($costFocused).frame(minHeight: 44).accessibilityLabel("Store price in dollars").accessibilityIdentifier("scoutCost")
                     .onChange(of: costText) { _, text in session.setCost(Double(text.replacingOccurrences(of: ",", with: "."))) }
             }.font(.title3)
             if let sale = scan.estimatedSale, let cost = scan.cost, let verdict = scan.verdict {
