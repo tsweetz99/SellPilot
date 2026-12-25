@@ -143,7 +143,11 @@ struct ScoutResultView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if scan.estimatedSale != nil {
-                    Button("Costs") { costFocused = false; editingPlan = true }.accessibilityIdentifier("scoutEditPlan")
+                    Button { costFocused = false; editingPlan = true } label: {
+                        Image(systemName: "dollarsign.circle").imageScale(.large)
+                    }
+                    .accessibilityLabel("Costs and profit targets")
+                    .accessibilityIdentifier("scoutEditPlan")
                 }
             }
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { costFocused = false } } }
@@ -194,7 +198,7 @@ struct ScoutResultView: View {
             }
             if let sale = scan.estimatedSale {
                 Text(scan.plan.ceiling(sale).map { "Pay up to \($0.money) before tax." } ?? "Profit target out of reach.").font(.headline).accessibilityIdentifier("scoutLimit")
-                Text("Confidence: \(scan.evidence). Open Costs for the breakdown and targets.").font(.caption).foregroundStyle(PilotTheme.muted)
+                Text("Confidence: \(scan.evidence). Tap the dollar icon for costs and targets.").font(.caption).foregroundStyle(PilotTheme.muted)
             }
         }
     }
