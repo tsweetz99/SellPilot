@@ -133,12 +133,20 @@ struct ScoutResultView: View {
             prices
             if scan.estimatedSale != nil { profit }
             if let url = ScoutMath.soldListingsURL(for: scan) {
-                Link(destination: url) { Label("Check sold prices on eBay", systemImage: "safari").frame(maxWidth: .infinity).padding(12) }.buttonStyle(.bordered).accessibilityLabel("Check sold prices on eBay").accessibilityIdentifier("scoutSold")
+                Link(destination: url) { Label("Check sold prices on eBay", systemImage: "safari").frame(maxWidth: .infinity).padding(12) }.buttonStyle(.bordered).accessibilityIdentifier("scoutSold")
             }
-            PrimaryButton(title: "Sell this", icon: "tag.fill") { onSell(scan) }.accessibilityLabel("Sell this").accessibilityIdentifier("scoutSell")
+            PrimaryButton(title: "Sell this", icon: "tag.fill") { onSell(scan) }.accessibilityIdentifier("scoutSell")
+            Button { session.reset() } label: { Label("Scan another", systemImage: "barcode.viewfinder").frame(maxWidth: .infinity).padding(12) }.buttonStyle(.bordered)
         }
         .onAppear { costText = scan.cost.map { String(format: "%.2f", $0) } ?? "" }
-        .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { costFocused = false } } }
+        .sheet(isPresented: $editingPlan) { ScoutPlanForm(scan: scan) { session.setPlan($0) } }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if scan.estimatedSale != nil {
+                    Button("Costs") { costFocused = false; editingPlan = true }.accessibilityIdentifier("scoutEditPlan")
+                }
+            }
+            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { costFocused = false } } }
     }
 
     @ViewBuilder private var prices: some View {
@@ -167,27 +175,10 @@ struct ScoutResultView: View {
 
     private var profit: some View {
         PilotCard {
-            if let sale = scan.estimatedSale {
-                Text("Pricing confidence: \(scan.evidence)").font(.subheadline.bold())
-                Text("Based on the number and spread of asking prices. Check condition and sold listings before buying.").font(.caption)
-                if let limit = scan.plan.ceiling(sale) {
-                    Text("Pay up to \(limit.money) before tax").font(.title3.bold()).accessibilityIdentifier("scoutLimit")
-                } else {
-                    Text("Even a free item falls short of your profit target.")
-                }
-                Button { editingPlan = true } label: {
-                    Text("Edit expenses and targets").frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier("scoutEditPlan")
-                    .sheet(isPresented: $editingPlan) {
-                        ScoutPlanForm(plan: scan.plan) { session.setPlan($0) }
-                    }
-            }
             Text("What does it cost here?").font(.headline)
             HStack {
                 Text("$").foregroundStyle(PilotTheme.muted)
-                TextField("Store price", text: $costText).keyboardType(.decimalPad).focused($costFocused).frame(minHeight: 44).accessibilityLabel("Store price in dollars").accessibilityIdentifier("scoutCost")
+                TextField("Store price", text: $costText).keyboardType(.decimalPad).focused($costFocused).accessibilityIdentifier("scoutCost")
                     .onChange(of: costText) { _, text in session.setCost(Double(text.replacingOccurrences(of: ",", with: "."))) }
             }.font(.title3)
             if let sale = scan.estimatedSale, let cost = scan.cost, let verdict = scan.verdict {
@@ -197,14 +188,14 @@ struct ScoutResultView: View {
                     Spacer()
                     Text("\(net >= 0 ? "" : "−")\(abs(net).money) profit").font(.headline)
                 }
-                Text("Estimated sale \(sale.money) · After fees and shipping costs \(scan.plan.proceeds(sale).money) · Purchase with tax \(scan.plan.invested(cost).money)").font(.caption)
-                if let p = scan.pricing {
-                    Text("Estimated profit range: \(scan.plan.profit(p.soldLow, cost).money) to \(scan.plan.profit(p.soldHigh, cost).money)").font(.subheadline)
-                }
+                Text("\(sale.money) estimated sale · \(scan.plan.invested(cost).money) cost with tax").font(.caption).foregroundStyle(PilotTheme.muted)
             } else {
                 Text("Enter the price to see the estimated profit.").font(.subheadline).foregroundStyle(PilotTheme.muted)
             }
-            Text("Targets: \(scan.plan.minimum.money) profit and \(scan.plan.roi, specifier: "%.2f")% return. Fee estimate: \(scan.plan.fee, specifier: "%.2f")% + \(scan.plan.fixed.money). Shipping and packaging: \((scan.plan.shipping + scan.plan.supplies).money).").font(.caption).foregroundStyle(PilotTheme.muted)
+            if let sale = scan.estimatedSale {
+                Text(scan.plan.ceiling(sale).map { "Pay up to \($0.money) before tax." } ?? "Profit target out of reach.").font(.headline).accessibilityIdentifier("scoutLimit")
+                Text("Confidence: \(scan.evidence). Open Costs for the breakdown and targets.").font(.caption).foregroundStyle(PilotTheme.muted)
+            }
         }
     }
 
@@ -236,7 +227,10 @@ private struct ScoutPlanForm: View {
     let save: (ScoutPlan) -> Void
     private let labels = ["Shipping you cover ($)", "Packaging ($)", "Purchase tax (%)", "Selling fee (%)", "Per-order fee ($)", "Minimum profit ($)", "Minimum return (%)"]
 
-    init(plan: ScoutPlan, save: @escaping (ScoutPlan) -> Void) {
+    let scan: ScoutScan
+    init(scan: ScoutScan, save: @escaping (ScoutPlan) -> Void) {
+        self.scan = scan
+        let plan = scan.plan
         self.save = save
         _entries = State(initialValue: [plan.shipping, plan.supplies, plan.tax, plan.fee, plan.fixed, plan.minimum, plan.roi].map { String(format: "%.2f", $0) })
     }
@@ -251,6 +245,16 @@ private struct ScoutPlanForm: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let plan = validated, let p = scan.pricing {
+                    Section("Estimated from asking prices") {
+                        Text("Confidence: \(scan.evidence) based on listing count and price spread. Check sold listings before buying.")
+                        Text("After fees and expenses: \(plan.proceeds(p.soldMedian).money)")
+                        if let cost = scan.cost {
+                            Text("Profit range: \(plan.profit(p.soldLow, cost).money) to \(plan.profit(p.soldHigh, cost).money)")
+                        }
+                        Text(plan.ceiling(p.soldMedian).map { "Maximum before tax: \($0.money)" } ?? "Profit target out of reach.")
+                    }
+                }
                 Section("For this scan") {
                     ForEach(labels.indices, id: \.self) { i in
                         VStack(alignment: .leading) {
